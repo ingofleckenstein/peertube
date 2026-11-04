@@ -1,5 +1,9 @@
 # Community-Mediathek: PeerTube-Modul für HumHub
 
+## 2.11.3: Videos erst auf Klick laden
+
+Stream, Profil und Mediathek zeigen zunächst eine Vorschau aus dem zugriffsgeschützten serverseitigen Bildcache. Erst beim Abspielen werden Passwort und PeerTube-Embed geladen. Transkripte werden erst beim Öffnen abgerufen; beim Schließen endet die Abfrage. Dadurch entstehen beim Blättern keine gleichzeitigen Player- und Untertitelanfragen für alle Videos. Vorhandene Vorschau- und Metadaten-Caches bleiben aktiv. Private Seiten und Passwörter werden nicht öffentlich gecacht; jede Bildauslieferung prüft weiterhin die aktuellen Zugriffsrechte.
+
 **Das Repository `peertube` ist ein HumHub-Modul, kein PeerTube-Server-Plugin.** Der Modulordner gehört nach `protected/modules/peertube`. Es verbindet die HumHub-Community mit einem separat betriebenen PeerTube-Server: Video- und Audio-Uploads, Mediathek mit Ordnern und Themen, Stream-Beiträge, Berechtigungen, Inhaltswarnungen sowie OBS-Livestreams und die Übernahme fertiger Aufzeichnungen. Kommentare und Reaktionen bleiben bei der Umwandlung eines Livebeitrags erhalten.
 
 Das Gegenstück [peertube-plugin](https://github.com/ingofleckenstein/peertube-plugin) wird **auf PeerTube** installiert. Es ergänzt HumHub-Permalinks im Embed-Menü und die abgesicherte Direktupload-Brücke.

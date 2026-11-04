@@ -11,7 +11,7 @@ use Yii;
 class Player extends Widget
 {
     public Media $media;
-    public bool $clickToLoad = false;
+    public bool $clickToLoad = true;
 
     public function run()
     {

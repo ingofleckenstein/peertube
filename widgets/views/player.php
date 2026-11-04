@@ -52,9 +52,9 @@ $thumbnailUrl = $media->getDisplayThumbnailUrl();
     <?php endif; ?>
 </div>
 <div class="pt-transcript-dock" id="<?= Html::encode($id) ?>-transcript-dock">
-    <button type="button" class="pt-transcript-toggle" id="<?= Html::encode($id) ?>-transcript" disabled aria-expanded="false" aria-controls="<?= Html::encode($id) ?>-transcript-panel">
+    <button type="button" class="pt-transcript-toggle" id="<?= Html::encode($id) ?>-transcript" aria-expanded="false" aria-controls="<?= Html::encode($id) ?>-transcript-panel">
         <i class="fa fa-file-text-o" aria-hidden="true"></i>
-        <span>Transkript wird erstellt.</span>
+        <span>Transkript öffnen</span>
         <i class="fa fa-chevron-down pt-transcript-chevron" aria-hidden="true"></i>
     </button>
     <section class="pt-transcript-panel" id="<?= Html::encode($id) ?>-transcript-panel" hidden aria-label="Transkript">
@@ -69,6 +69,12 @@ $thumbnailUrl = $media->getDisplayThumbnailUrl();
 </div>
 <?php
 $this->registerCss(<<<'CSS'
+.peertube-load-button { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; overflow: hidden; border: 0; background: #111 center/contain no-repeat; cursor: pointer; isolation: isolate; }
+.peertube-load-button::before, .peertube-load-button::after { content: ''; position: absolute; inset: 0; background-image: inherit; background-position: center; background-repeat: no-repeat; pointer-events: none; }
+.peertube-load-button::before { inset: -12px; background-size: cover; filter: blur(14px); opacity: .65; }
+.peertube-load-button::after { background-size: contain; }
+.peertube-load-button:focus-visible { outline: 3px solid #4aa3df; outline-offset: -3px; }
+.peertube-load-play { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; background: rgba(0,0,0,.78); color: #fff; font-size: 26px; padding-left: 4px; box-shadow: 0 2px 12px rgba(0,0,0,.4); }
 .pt-transcript-dock { width: 100%; margin: -1px 0 0 auto; text-align: right; }
 .pt-transcript-toggle { display: inline-flex; max-width: 100%; align-items: center; gap: 7px; padding: 6px 9px; border: 0; border-radius: 0 0 5px 5px; background: rgba(255, 255, 255, .82); color: #4b5a67; font-size: 12px; line-height: 16px; text-align: left; box-shadow: 0 1px 4px rgba(0, 0, 0, .13); }
 .pt-transcript-toggle:hover, .pt-transcript-toggle:focus { background: rgba(255, 255, 255, .98); color: #263746; text-decoration: none; }
@@ -95,6 +101,8 @@ $js = <<<'JS'
     var activeCue = -1;
     var transcriptOpen = false;
     var pollTimer = null;
+    var cueTimer = null;
+    var transcriptLoading = false;
     var transcriptButton = document.getElementById(id + '-transcript');
     var transcriptDock = document.getElementById(id + '-transcript-dock');
     var transcriptPanel = document.getElementById(id + '-transcript-panel');
@@ -164,6 +172,14 @@ $js = <<<'JS'
         transcriptButton.setAttribute('aria-expanded', transcriptOpen ? 'true' : 'false');
         transcriptPanel.hidden = !transcriptOpen;
         transcriptDock.classList.toggle('is-open', transcriptOpen);
+        if (transcriptOpen) {
+            if (!cues.length) loadTranscript();
+            cueTimer = window.setInterval(syncActiveCue, 700);
+        } else {
+            window.clearInterval(cueTimer);
+            window.clearTimeout(pollTimer);
+            cueTimer = pollTimer = null;
+        }
         syncActiveCue();
     }
     function transcriptText() {
@@ -193,6 +209,9 @@ $js = <<<'JS'
         }
     }
     async function loadTranscript() {
+        if (!transcriptOpen || transcriptLoading || !transcriptDock.isConnected) return;
+        transcriptLoading = true;
+        var retry = false;
         try {
             var response = await fetch(transcriptUrl, {credentials: 'same-origin', headers: {'Accept': 'application/json'}});
             if (!response.ok) throw new Error('Nicht verfügbar');
@@ -201,14 +220,20 @@ $js = <<<'JS'
                 cues = data.cues;
                 renderTranscript();
                 setTranscriptLabel('Transkript öffnen', true);
-                if (pollTimer) { window.clearInterval(pollTimer); pollTimer = null; }
                 return;
             }
             setTranscriptLabel(data.message || (data.status === 'unavailable' ? 'Transkript nicht verfügbar' : 'Transkript wird erstellt.'), false);
-            if (data.status === 'processing' && !pollTimer) pollTimer = window.setInterval(loadTranscript, 15000);
+            retry = data.status === 'processing';
         } catch (_) {
-            setTranscriptLabel('Transkript wird erstellt.', false);
-            if (!pollTimer) pollTimer = window.setInterval(loadTranscript, 15000);
+            setTranscriptLabel('Transkript derzeit nicht verfügbar', true);
+            retry = true;
+        } finally {
+            transcriptLoading = false;
+            // Keep closing/reopening possible while generation is pending.
+            if (transcriptButton) transcriptButton.disabled = false;
+            if (retry && transcriptOpen && transcriptDock.isConnected) {
+                pollTimer = window.setTimeout(loadTranscript, 15000);
+            }
         }
     }
     async function start() {
@@ -237,7 +262,6 @@ $js = <<<'JS'
             player = new window.PeerTubePlayer(frame);
             await player.setVideoPassword(data.password);
             try { await player.play(); } catch (_) { /* Browser retains the visible play control as fallback. */ }
-            loadTranscript();
             return player;
         } catch (error) {
             started = false;
@@ -253,8 +277,7 @@ $js = <<<'JS'
     if (button) button.addEventListener('click', start); else start();
     if (transcriptButton) transcriptButton.addEventListener('click', toggleTranscript);
     if (transcriptCopyButton) transcriptCopyButton.addEventListener('click', copyTranscript);
-    window.setInterval(syncActiveCue, 700);
-    loadTranscript();
+    // No player/password/caption requests until the corresponding user action.
 })(__PT_ID__, __PT_PASSWORD_URL__, __PT_EMBED_URL__, __PT_TRANSCRIPT_URL__, __PT_TITLE__);
 JS;
 $this->registerJs(strtr($js, [
