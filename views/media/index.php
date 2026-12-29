@@ -85,6 +85,10 @@ foreach ($folders as $folder) if ((string)$folder->id === (string)$folderId) $ac
                         <?= Player::widget(['media' => $item, 'clickToLoad' => true]) ?>
                         <div class="panel-body">
                             <h4><?= Html::encode($item->title) ?></h4>
+                            <?php if ($item->stream_scheduled_at !== null && ((int) $item->user_id === (int) Yii::$app->user->id || $canManageGlobally || ($isSpace && $this->context->contentContainer->can(ManageMedia::class)))): ?>
+                                <?php $plan = \community\videolibrary\models\StreamPlanForm::fromMedia($item); ?>
+                                <p class="text-info"><i class="fa fa-clock-o"></i> <?= Html::encode('Stream geplant: ' . $plan->scheduleDate . ' · ' . $plan->scheduleTime . ' (' . $plan->scheduleTimezone . ')') ?></p>
+                            <?php endif; ?>
                             <?php if ($item->folder): ?><p><i class="fa fa-folder-open"></i> <?= Html::encode($item->folder->name) ?></p><?php endif; ?>
                             <div class="pt-card-topics"><?php $itemTopicIds = $item->getTopicIds(); foreach ($item->getTopicNames() as $topicIndex => $topicName): $topicKey = $itemTopicIds[$topicIndex] ?? ('legacy:' . $topicName); ?><?= Html::a(Html::encode($topicName), $this->context->contentContainer->createUrl('/peertube/media/index',['topic'=>$topicKey]), ['class'=>'label label-info','style'=>'margin-right:4px']) ?><?php endforeach; ?></div>
                             <?php if ($item->description): ?><p class="pt-card-description"><?= nl2br(Html::encode($item->description)) ?></p><?php endif; ?>

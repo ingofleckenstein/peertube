@@ -24,6 +24,8 @@ $uploadTarget = $videoAddress !== '' ? $videoAddress : 'dem Videoserver';
         <?= $form->field($model, 'description')->textarea(['rows' => 4])->label('Beschreibung')->hint('Emojis sind erlaubt. Mit [artikelbild] bestimmst du die Position des Videos im Beitrag.') ?>
         <?= $form->field($model, 'mediaFile')->fileInput(['accept' => 'video/*,audio/*'])->label('Datei') ?>
         <?= $form->field($model, 'publishToStream')->checkbox()->label('Im Stream veröffentlichen')->hint('Standardmäßig aktiviert. Deaktivieren, wenn das Video nur in der Mediathek erscheinen soll.') ?>
+        <?= $form->field($model, 'scheduleEnabled')->checkbox()->label('Veröffentlichung im Community-Stream vorplanen') ?>
+        <?= $this->render('_streamPlanFields', ['form' => $form, 'model' => $model]) ?>
         <div class="pt-form-options">
             <details<?= $model->hasErrors('topics') ? ' open' : '' ?>><summary><i class="fa fa-tags"></i> Themen</summary><div class="pt-option-body"><?= $form->field($model, 'topics')->widget(TopicPicker::class, ['contentContainer' => $this->context->contentContainer])->label(false)->hint('Dieselben globalen und Space-Themen wie bei HumHub-Streambeiträgen.') ?></div></details>
             <?php if ($folderOptions): ?><details<?= $model->hasErrors('folderId') ? ' open' : '' ?>><summary><i class="fa fa-folder"></i> Ordner / Videoreihe</summary><div class="pt-option-body"><?= $form->field($model, 'folderId')->dropDownList($folderOptions, ['prompt'=>'Ohne Ordner'])->label(false) ?></div></details><?php endif; ?>
@@ -52,6 +54,28 @@ $uploadTarget = $videoAddress !== '' ? $videoAddress : 'dem Videoserver';
 <?php $this->registerJs(<<<'JS'
 (function () {
     var form = $('#peertube-upload-form');
+    var schedule = form.find('input[type=checkbox][name="UploadForm[scheduleEnabled]"]');
+    var publish = form.find('input[type=checkbox][name="UploadForm[publishToStream]"]');
+    var fields = form.find('.pt-stream-plan-fields');
+    function togglePlan() {
+        fields.toggle(schedule.prop('checked'));
+    }
+    schedule.on('change', function () {
+        if (schedule.prop('checked')) publish.prop('checked', true);
+        togglePlan();
+    });
+    publish.on('change', function () {
+        if (!publish.prop('checked')) schedule.prop('checked', false);
+        togglePlan();
+    });
+    togglePlan();
+    if (!schedule.prop('checked') && window.Intl) {
+        var zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        var zoneSelect = fields.find('select');
+        if (zoneSelect.find('option').toArray().some(function (option) { return option.value === zone; })) {
+            zoneSelect.val(zone);
+        }
+    }
     var generating = false, uploading = false, cancelled = false, currentRequest = null, uploadSession = null;
     document.querySelectorAll('.pt-form-options details').forEach(function (section) {
         section.addEventListener('toggle', function () {

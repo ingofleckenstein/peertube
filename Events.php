@@ -29,6 +29,36 @@ use humhub\modules\content\components\ContentContainerActiveRecord;
 if (!class_exists(Events::class, false)) {
 class Events
 {
+    public static function onStreamBeforeFilter($event): void
+    {
+        // Explicit detail/permalink views still use HumHub's normal access
+        // checks; only stream discovery must hide planned content.
+        if ((int) $event->sender->contentId > 0) {
+            return;
+        }
+        $mediaClass = \community\videolibrary\models\Media::class;
+        $table = $mediaClass::tableName();
+        $schema = Yii::$app->db->getTableSchema($table);
+        if (!$schema || !isset($schema->columns['stream_scheduled_at'])) {
+            return;
+        }
+        // Native pinned-content filters can clone the query before the
+        // stream channel predicate is applied. Exclude only planned media
+        // from the stream query up front, including those clones.
+        $planned = (new \yii\db\Query())->select('planned.id')->from(['planned' => $table])
+            ->where(['content.object_model' => $mediaClass])
+            ->andWhere('[[planned.id]] = [[content.object_id]]')
+            ->andWhere(['not', ['planned.stream_scheduled_at' => null]]);
+        $event->sender->query()->andWhere(['not exists', $planned]);
+    }
+
+    public static function onCronAfterAction($event): void
+    {
+        if ($event->action->id === 'run') {
+            \community\videolibrary\components\StreamPublication::publishDue();
+        }
+    }
+
     public static function onSpaceMenuInit($event): void
     {
         /** @var Menu $menu */

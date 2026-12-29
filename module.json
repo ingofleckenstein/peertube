@@ -8,7 +8,7 @@
     "peertube",
     "media"
   ],
-  "version": "2.11.3",
+  "version": "2.12.0",
   "humhub": {
     "minVersion": "1.18.3",
     "maxVersion": "1.19.*"
