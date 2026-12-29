@@ -29,6 +29,13 @@ use humhub\modules\content\components\ContentContainerActiveRecord;
 if (!class_exists(Events::class, false)) {
 class Events
 {
+    public static function onCronAfterAction($event): void
+    {
+        if ($event->action->id === 'run') {
+            \community\videolibrary\components\StreamPublication::publishDue();
+        }
+    }
+
     public static function onSpaceMenuInit($event): void
     {
         /** @var Menu $menu */

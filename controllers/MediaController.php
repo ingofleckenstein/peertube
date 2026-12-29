@@ -8,6 +8,8 @@ use community\videolibrary\components\VideoPasswordVault;
 use community\videolibrary\models\Media;
 use community\videolibrary\models\UploadForm;
 use community\videolibrary\models\EditForm;
+use community\videolibrary\models\StreamPlanForm;
+use community\videolibrary\components\StreamPublication;
 use community\videolibrary\models\Folder;
 use community\videolibrary\models\LibrarySetting;
 use community\videolibrary\models\PendingOperation;
@@ -52,7 +54,7 @@ class MediaController extends ContentContainerController
     public function behaviors(): array
     {
         $behaviors = parent::behaviors();
-        $behaviors['verbs'] = ['class' => VerbFilter::class, 'actions' => ['delete' => ['post'], 'direct-init' => ['post'], 'direct-finalize' => ['post'], 'direct-cancel' => ['post'], 'create-folder' => ['post'], 'manage-library' => ['post'], 'rename-folder'=>['post'], 'delete-folder'=>['post'], 'folder-visibility'=>['post'], 'unfiled-visibility'=>['post']]];
+        $behaviors['verbs'] = ['class' => VerbFilter::class, 'actions' => ['delete' => ['post'], 'direct-init' => ['post'], 'direct-finalize' => ['post'], 'direct-cancel' => ['post'], 'stream-plan' => ['post'], 'create-folder' => ['post'], 'manage-library' => ['post'], 'rename-folder'=>['post'], 'delete-folder'=>['post'], 'folder-visibility'=>['post'], 'unfiled-visibility'=>['post']]];
         return $behaviors;
     }
 
@@ -200,6 +202,7 @@ class MediaController extends ContentContainerController
             $model->mediaFile = UploadedFile::getInstance($model, 'mediaFile');
             $model->thumbnailFile = UploadedFile::getInstance($model, 'thumbnailFile');
             if ($model->validate()) {
+                $scheduledAt = $model->scheduledTimestamp();
                 $existing = Media::find()->contentContainer($this->contentContainer)->andWhere(['upload_token' => $model->uploadToken])->one();
                 if ($existing) {
                     $this->view->info('Dieser Upload wurde bereits verarbeitet.');
@@ -261,7 +264,7 @@ class MediaController extends ContentContainerController
                         'topics' => '[]',
                         'folder_id' => $this->validFolderId($model->folderId),
                     ]);
-                    $media->setPublishToStream((bool) $model->publishToStream);
+                    $media->setInitialStreamPlan((bool) $model->publishToStream, $scheduledAt, $model->scheduleTimezone);
                     if (!$media->save()) {
                         throw new \RuntimeException('Der lokale Medieneintrag konnte nicht gespeichert werden.');
                     }
@@ -316,6 +319,7 @@ class MediaController extends ContentContainerController
         if (!$model->load(Yii::$app->request->post()) || !$model->validate([
             'title', 'description', 'topics', 'folderId', 'thumbnailTimestamp',
             'consentConfirmed', 'contentWarnings', 'publishToStream', 'uploadToken',
+            'scheduleEnabled', 'scheduleDate', 'scheduleTime', 'scheduleTimezone',
         ])) {
             Yii::$app->response->statusCode = 422;
             return ['success' => false, 'message' => $this->firstModelError($model)];
@@ -353,6 +357,8 @@ class MediaController extends ContentContainerController
             'description' => (string) $model->description,
             'contentWarnings' => array_values($model->contentWarnings ?: []),
             'publishToStream' => (bool) $model->publishToStream,
+            'scheduledAt' => $model->scheduledTimestamp(),
+            'scheduleTimezone' => $model->scheduleTimezone,
             'topics' => $model->topics ?: [],
             'folderId' => $this->validFolderId($model->folderId),
             'filename' => $filename,
@@ -474,7 +480,7 @@ class MediaController extends ContentContainerController
                 'topics' => '[]',
                 'folder_id' => $this->validFolderId($payload['folderId'] ?? null),
             ]);
-            $media->setPublishToStream(!empty($payload['publishToStream']));
+            $media->setInitialStreamPlan(!empty($payload['publishToStream']), $payload['scheduledAt'] ?? null, $payload['scheduleTimezone'] ?? null);
             if (!$media->save()) {
                 throw new \RuntimeException('Der lokale Medieneintrag konnte nicht gespeichert werden.');
             }
@@ -516,6 +522,19 @@ class MediaController extends ContentContainerController
 
     public function actionEdit($id)
     {
+        $mutex = StreamPublication::mutexId((int) $id);
+        if (!Yii::$app->mutex->acquire($mutex, 5)) {
+            throw new \yii\web\ConflictHttpException('Das Video wird gerade bearbeitet. Bitte erneut versuchen.');
+        }
+        try {
+            return $this->editMedia($id);
+        } finally {
+            Yii::$app->mutex->release($mutex);
+        }
+    }
+
+    private function editMedia($id)
+    {
         $this->assertModuleEnabled();
         $media = $this->findMedia($id);
         if (!$this->canManage($media)) {
@@ -538,7 +557,7 @@ class MediaController extends ContentContainerController
                 'description' => (string) $media->description,
                 'content_warnings' => $media->content_warnings,
                 'publish_to_stream' => $media->publish_to_stream,
-                'stream_channel' => $media->content->stream_channel,
+                'visibility' => $media->content->visibility,
                 'folder_id' => $media->folder_id,
             ];
             $oldTopics = Topic::findByContent($media->content)->all();
@@ -567,7 +586,10 @@ class MediaController extends ContentContainerController
                 $media->title = $model->title;
                 $media->description = $model->description;
                 $media->content_warnings = json_encode(array_values($model->contentWarnings ?: []), JSON_UNESCAPED_UNICODE);
-                $media->setPublishToStream((bool) $model->publishToStream);
+                // An explicit legacy stream checkbox change (not a plan) keeps its existing behavior.
+                if ($media->stream_scheduled_at === null && (bool) $model->publishToStream !== (bool) $media->publish_to_stream) {
+                    $media->setPublishToStream((bool) $model->publishToStream);
+                }
                 $media->sync_status = 'pending';
                 $media->last_sync_error = null;
                 $media->updated_at = date('Y-m-d H:i:s');
@@ -599,7 +621,7 @@ class MediaController extends ContentContainerController
                     $media->description = $old['description'];
                     $media->content_warnings = $old['content_warnings'];
                     $media->publish_to_stream = $old['publish_to_stream'];
-                    $media->streamChannel = $old['stream_channel'];
+                    $media->content->visibility = $old['visibility'];
                     $media->folder_id = $old['folder_id'];
                     $media->sync_status = 'synced';
                     $media->last_sync_error = null;
@@ -638,6 +660,55 @@ class MediaController extends ContentContainerController
             ? Folder::find()->where(['space_id'=>$this->contentContainer->id])->orderBy(['name'=>SORT_ASC])->all()
             : [];
         return $this->render('edit', ['model' => $model, 'media' => $media, 'folders'=>$folders]);
+    }
+
+    public function actionStreamPlan($id)
+    {
+        $this->assertModuleEnabled();
+        $mutex = StreamPublication::mutexId((int) $id);
+        if (!Yii::$app->mutex->acquire($mutex, 5)) {
+            throw new \yii\web\ConflictHttpException('Das Video wird gerade bearbeitet. Bitte erneut versuchen.');
+        }
+        try {
+            $media = $this->findMedia($id);
+            if (!$this->canManage($media)) {
+                throw new ForbiddenHttpException();
+            }
+            $mode = Yii::$app->request->post('streamAction');
+            $model = StreamPlanForm::fromMedia($media);
+            if (!in_array($mode, ['plan', 'now', 'cancel'], true)) {
+                throw new \yii\web\BadRequestHttpException();
+            }
+            if ($mode !== 'plan' && $media->stream_scheduled_at === null) {
+                $this->view->error('Es liegt keine aktive Planung mehr vor.');
+                return $this->redirect($this->contentContainer->createUrl('/peertube/media/edit', ['id' => $id]));
+            }
+            if ($mode === 'plan') {
+                if (!$model->load(Yii::$app->request->post())) {
+                    throw new \yii\web\BadRequestHttpException();
+                }
+                $model->scheduleEnabled = true;
+                if (!$model->validate()) {
+                    $this->view->error($this->firstModelError($model));
+                    return $this->redirect($this->contentContainer->createUrl('/peertube/media/edit', ['id' => $id]));
+                }
+            }
+            if ($mode !== 'cancel' && !AccessPolicy::canUpload($this->contentContainer, $media->user)) {
+                throw new ForbiddenHttpException();
+            }
+            try {
+                StreamPublication::change($media, $mode === 'plan' ? $model->scheduledTimestamp() : null,
+                    $mode === 'plan' ? $model->scheduleTimezone : null, $mode === 'now');
+                $this->view->success($mode === 'plan' ? 'Community-Veröffentlichung geplant.'
+                    : ($mode === 'now' ? 'Im Community-Stream veröffentlicht.' : 'Stream-Veröffentlichung aufgehoben.'));
+            } catch (\Throwable $exception) {
+                Yii::error($exception, 'peertube');
+                $this->view->error('Die Stream-Veröffentlichung konnte nicht geändert werden.');
+            }
+            return $this->redirect($this->contentContainer->createUrl('/peertube/media/edit', ['id' => $id]));
+        } finally {
+            Yii::$app->mutex->release($mutex);
+        }
     }
 
     public function actionCreateFolder()

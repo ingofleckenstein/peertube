@@ -2,9 +2,7 @@
 
 namespace community\videolibrary\models;
 
-use yii\base\Model;
-
-class UploadForm extends Model
+class UploadForm extends StreamPlanForm
 {
     public $title;
     public $description;
@@ -25,9 +23,16 @@ class UploadForm extends Model
         $this->uploadToken = bin2hex(random_bytes(16));
     }
 
+    public function validateStreamChoice($attribute): void
+    {
+        if ($this->scheduleEnabled && !$this->publishToStream) {
+            $this->addError($attribute, 'Für die Planung muss die Stream-Veröffentlichung aktiviert sein.');
+        }
+    }
+
     public function rules(): array
     {
-        return [
+        return array_merge(parent::rules(), [
             [['title', 'mediaFile'], 'required'],
             ['title', 'string', 'min' => 3, 'max' => 120],
             ['description', 'string'],
@@ -39,9 +44,10 @@ class UploadForm extends Model
             ['consentConfirmed', 'required', 'requiredValue' => true, 'message' => 'Bitte bestätige die Veröffentlichungsberechtigung.'],
             ['contentWarnings', 'each', 'rule' => ['in', 'range' => array_keys(SettingsForm::getWarningCategoryOptions())]],
             ['publishToStream', 'boolean'],
+            ['scheduleDate', 'validateStreamChoice', 'skipOnEmpty' => false],
             ['uploadToken', 'required'],
             ['uploadToken', 'match', 'pattern' => '/^[a-f0-9]{32}$/'],
             ['mediaFile', 'file', 'extensions' => ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'mp3', 'm4a', 'aac', 'ogg', 'wav', 'flac'], 'checkExtensionByMimeType' => false],
-        ];
+        ]);
     }
 }

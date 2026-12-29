@@ -1,5 +1,33 @@
 # Community-Mediathek: PeerTube-Modul für HumHub
 
+## Community-Stream vorplanen (2.12.0)
+
+Beim privaten Video-/Audio-Upload kann die Stream-Veröffentlichung mit Datum,
+Uhrzeit und Zeitzone vorgeplant werden. Der Upload erfolgt wie bisher; der
+Community-Stream-Eintrag wird bis zur Fälligkeit unterdrückt. Die Mediathek
+bleibt nach den bereits vorhandenen Zugriffsregeln erreichbar. Es handelt
+sich nicht um ein Embargo für das Video oder eine PeerTube-Veröffentlichung.
+Bei geplanten neuen Uploads werden sofortige Content-Erstellungsbenachrichtigungen
+unterdrückt; die Freigabe fügt nur den Stream-Eintrag hinzu.
+
+In der Bearbeitungsansicht lässt sich der Termin ändern, aufheben oder sofort
+im Community-Stream freigeben. Die Planung verwendet ausschließlich lokale
+Stream-Metadaten. Sie verändert weder die PeerTube-Sichtbarkeit noch Passwörter,
+Ordnerrechte oder die HumHub-Content-Sichtbarkeit. Die gewählte normale
+Community-Zielgruppe eines neuen Uploads wird bereits beim Upload festgelegt.
+Bei nachträglicher Planung eines bestehenden Videos bleibt dessen bisherige
+Zielgruppe unverändert. Mehrdeutige oder nicht existierende Uhrzeiten bei
+Zeitumstellungen sind nicht zulässig.
+
+Voraussetzung ist die Migration `m261229_000021_stream_schedule` und ein
+regelmäßig (empfohlen jede Minute) ausgeführter HumHub-Befehl `cron/run`.
+Fällige Einträge werden beim nächsten Cronlauf verarbeitet und nach
+Unterbrechungen nachgeholt. Bei mehreren HumHub-Instanzen ist ein gemeinsamer
+Yii-Mutex erforderlich. Fehlende Upload-Berechtigung, ausgeblendete,
+archivierte oder gelöschte Inhalte verhindern die automatische Freigabe.
+Der Termin bleibt bei blockierter Freigabe gespeichert, bis er aufgehoben
+oder eine Freigabe wieder zulässig ist.
+
 ## 2.11.3: Videos erst auf Klick laden
 
 Stream, Profil und Mediathek zeigen zunächst eine Vorschau aus dem zugriffsgeschützten serverseitigen Bildcache. Erst beim Abspielen werden Passwort und PeerTube-Embed geladen. Transkripte werden erst beim Öffnen abgerufen; beim Schließen endet die Abfrage. Dadurch entstehen beim Blättern keine gleichzeitigen Player- und Untertitelanfragen für alle Videos. Vorhandene Vorschau- und Metadaten-Caches bleiben aktiv. Private Seiten und Passwörter werden nicht öffentlich gecacht; jede Bildauslieferung prüft weiterhin die aktuellen Zugriffsrechte.

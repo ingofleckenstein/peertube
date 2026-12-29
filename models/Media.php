@@ -38,6 +38,8 @@ class Media extends ContentActiveRecord
             [['title'], 'string', 'max' => 255],
             [['thumbnail_url'], 'string', 'max' => 1024],
             [['publish_to_stream'], 'boolean'],
+            [['stream_scheduled_at'], 'integer'],
+            [['stream_schedule_timezone'], 'string', 'max' => 64],
             [['media_type'], 'in', 'range' => ['video', 'audio']],
             [['upload_token'], 'string', 'max' => 64],
             [['sync_status'], 'in', 'range' => ['pending', 'synced', 'error']],
@@ -55,6 +57,28 @@ class Media extends ContentActiveRecord
         $this->content->visibility = $publish
             ? Content::VISIBILITY_PUBLIC
             : Content::VISIBILITY_PRIVATE;
+    }
+
+    // Initial upload uses the existing audience choice; only the stream
+    // channel is withheld. No PeerTube field or access policy is modified.
+    public function setInitialStreamPlan(bool $publish, ?int $timestamp, ?string $timezone): void
+    {
+        $this->setPublishToStream($publish);
+        if ($timestamp !== null) {
+            $this->stream_scheduled_at = $timestamp;
+            $this->stream_schedule_timezone = $timezone;
+            $this->publish_to_stream = 0;
+            $this->streamChannel = null;
+            $this->silentContentCreation = true;
+        }
+    }
+
+    public function beforeSave($insert): bool
+    {
+        // ContentActiveRecord defaults its stream channel to "default" on
+        // every save. Preserve existing stream membership on metadata edits.
+        $this->streamChannel = (bool) $this->publish_to_stream ? 'default' : null;
+        return parent::beforeSave($insert);
     }
 
     public function getContentName()

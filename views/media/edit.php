@@ -2,6 +2,7 @@
 use humhub\widgets\form\ActiveForm;
 use yii\helpers\Html;
 use community\videolibrary\models\SettingsForm;
+use community\videolibrary\models\StreamPlanForm;
 use humhub\modules\topic\widgets\TopicPicker;
 $folderOptions = \yii\helpers\ArrayHelper::map($folders, 'id', 'name');
 ?>
@@ -11,7 +12,9 @@ $folderOptions = \yii\helpers\ArrayHelper::map($folders, 'id', 'name');
         <?php $form = ActiveForm::begin(['options' => ['enctype' => 'multipart/form-data']]); ?>
         <?= $form->field($model, 'title')->textInput()->label('Titel') ?>
         <?= $form->field($model, 'description')->textarea(['rows' => 5])->label('Beschreibung')->hint('Emojis sind erlaubt. Mit [artikelbild] bestimmst du die Position des Videos im Beitrag.') ?>
-        <?= $form->field($model, 'publishToStream')->checkbox()->label('Im Stream veröffentlichen') ?>
+        <?php if ($media->stream_scheduled_at === null): ?>
+            <?= $form->field($model, 'publishToStream')->checkbox()->label('Im Stream veröffentlichen') ?>
+        <?php endif; ?>
         <div class="pt-form-options">
             <details<?= $model->hasErrors('topics') ? ' open' : '' ?>><summary><i class="fa fa-tags"></i> Themen</summary><div class="pt-option-body"><?= $form->field($model, 'topics')->widget(TopicPicker::class, ['contentContainer' => $this->context->contentContainer])->label(false)->hint('Die Auswahl wird auch am HumHub-Streameintrag angezeigt.') ?></div></details>
             <?php if ($folderOptions): ?><details<?= $model->hasErrors('folderId') ? ' open' : '' ?>><summary><i class="fa fa-folder"></i> Ordner / Videoreihe</summary><div class="pt-option-body"><?= $form->field($model, 'folderId')->dropDownList($folderOptions, ['prompt'=>'Ohne Ordner'])->label(false) ?></div></details><?php endif; ?>
@@ -20,6 +23,23 @@ $folderOptions = \yii\helpers\ArrayHelper::map($folders, 'id', 'name');
         </div>
         <?= Html::submitButton('Speichern', ['class' => 'btn btn-primary']) ?>
         <?= Html::a('Abbrechen', $this->context->contentContainer->createUrl('/peertube/media/index'), ['class' => 'btn btn-light']) ?>
+        <?php ActiveForm::end(); ?>
+        <hr>
+        <h4>Community-Stream vorplanen</h4>
+        <?php $plan = StreamPlanForm::fromMedia($media); ?>
+        <?php if ($plan->scheduleEnabled): ?>
+            <p class="text-info">Geplant: <?= Html::encode($plan->scheduleDate . ' · ' . $plan->scheduleTime . ' (' . $plan->scheduleTimezone . ')') ?></p>
+        <?php endif; ?>
+        <?php $planForm = ActiveForm::begin([
+            'id' => 'peertube-stream-plan-form',
+            'action' => $this->context->contentContainer->createUrl('/peertube/media/stream-plan', ['id' => $media->id]),
+        ]); ?>
+        <?= $this->render('_streamPlanFields', ['form' => $planForm, 'model' => $plan]) ?>
+        <?= Html::submitButton($plan->scheduleEnabled ? 'Termin ändern' : 'Veröffentlichung planen', ['class' => 'btn btn-primary', 'name' => 'streamAction', 'value' => 'plan']) ?>
+        <?php if ($plan->scheduleEnabled): ?>
+            <?= Html::submitButton('Jetzt im Community-Stream veröffentlichen', ['class' => 'btn btn-default', 'name' => 'streamAction', 'value' => 'now']) ?>
+            <?= Html::submitButton('Planung aufheben', ['class' => 'btn btn-default', 'name' => 'streamAction', 'value' => 'cancel']) ?>
+        <?php endif; ?>
         <?php ActiveForm::end(); ?>
         <details class="pt-danger-zone">
             <summary><i class="fa fa-ellipsis-h"></i> Weitere Aktionen</summary>

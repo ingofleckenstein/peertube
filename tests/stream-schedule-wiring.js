@@ -1,0 +1,20 @@
+// Lightweight source-level guard; actual behavior is covered in stream-schedule.php.
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+const service = read('components/StreamPublication.php');
+const controller = read('controllers/MediaController.php');
+const action = controller.slice(controller.indexOf('public function actionStreamPlan'), controller.indexOf('public function actionCreateFolder'));
+const upload = read('views/media/upload.php');
+assert(!/PeerTubeClient|VideoPasswordVault|setPublishToStream|->visibility\s*=/.test(service));
+assert(!/PeerTubeClient|VideoPasswordVault|ensurePassword|setPublishToStream/.test(action));
+assert(action.includes('canManage($media)') && action.includes('AccessPolicy::canUpload'));
+assert(controller.includes("'stream-plan' => ['post']"));
+assert(controller.includes('$media->setInitialStreamPlan((bool) $model->publishToStream, $scheduledAt'));
+assert(controller.includes("$payload['scheduledAt'] ?? null"));
+assert(controller.includes("'scheduledAt' => $model->scheduledTimestamp()"));
+assert(upload.includes('new FormData(form[0])') && upload.includes("'scheduleEnabled'"));
+assert(read('config.php').includes('onCronAfterAction'));
+assert(read('models/Media.php').includes('$this->silentContentCreation = true'));
+console.log('Stream scheduling wiring checks passed');
