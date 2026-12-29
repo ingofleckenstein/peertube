@@ -32,3 +32,53 @@ mit Testdoubles. Vor Freigabe zusätzlich auf einer getrennten HumHub-Instanz:
   vergleichen; kein PeerTube-Schreibaufruf durch die Zeitplanung.
 - Prüfen, dass ein fälliger Beitrag entsprechend dem Veröffentlichungszeitpunkt
   sortiert wird und bestehende Reaktionen und Kommentare erhalten bleiben.
+
+
+### Reproduzierbarer Integrationstest (HumHub 1.19.6)
+
+Eine **separate, leere Testinstallation** mit MariaDB verwenden. Die
+Mediathek aktivieren und alle Modulmigrationen ausführen. Ein Test-Admin
+mit Benutzername `admin` muss existieren. Nicht auf einer Produktivinstanz
+ausführen: Die Tests erstellen Benutzer, Spaces und Medien und verändern
+ausschließlich Testeinstellungen.
+
+```sh
+HUMHUB_TEST_DISPOSABLE=1 HUMHUB_TEST_ROOT=/pfad/zur/testinstallation \
+  php tests/stream-schedule-humhub.php
+```
+
+Der Test nutzt die echte HumHub-Datenbank, Yii-Formulare, Profil-, Dashboard-
+und Space-Stream-Abfragen, Cron und zwei parallele Cronprozesse. Bei einer
+separaten PHP-CLI kann `HUMHUB_TEST_PHP` auf deren ausführbare Datei zeigen.
+
+Die HTTP-Prüfungen benutzen die echte HumHub-Webanwendung und eine lokale
+PeerTube-API-Attrappe, **keinen produktiven Videoserver**. Python benötigt
+`requests` und `beautifulsoup4`. Erwartete ausschließlich lokale
+Testkonfiguration: HumHub auf 127.0.0.1:33317, MariaDB auf
+127.0.0.1:33316 mit Datenbank und Benutzer `humhubtest`, Passwort
+`isolated-test-only`; der ausschließlich lokale Test-Admin hat das Passwort
+`test` (HumHub-Installer `installer/auto`). Im Modul der Testinstallation
+die folgenden Werte setzen (Beispiel aus `protected/`):
+
+```sh
+php yii settings/set peertube baseUrl http://127.0.0.1:33318
+php yii settings/set peertube username fake
+php yii settings/set peertube password fake
+php yii settings/set peertube channelId 1
+php yii settings/set peertube directUploadSecret isolated-test-direct-upload-secret-0123456789
+```
+
+Die lokale Test-Webanwendung starten und in zwei Terminals aus dem Modulordner:
+
+```sh
+HUMHUB_TEST_DISPOSABLE=1 python tests/http/mock-peertube.py
+# zweites Terminal:
+HUMHUB_TEST_DISPOSABLE=1 python tests/http/stream-schedule-http.py
+```
+
+Der HTTP-Test verifiziert Normal- und Direktupload jeweils mit/ohne Planung,
+serverseitig gespeicherte Direktupload-Parameter gegen manipulierte Finalize-
+Parameter, POST/CSRF-Schutz, Terminänderung, Abbruch und sofortige Freigabe.
+Die simulierte PeerTube-Gegenstelle bleibt bei allen reinen Planungsaktionen
+unverändert und erhält keinen API-Aufruf. Die echte PeerTube-Installation
+oder deren Transkodierung ist nicht Teil dieses Tests.

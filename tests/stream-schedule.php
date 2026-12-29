@@ -51,12 +51,13 @@ namespace {
         public $visibility = 0;
         public $stream_channel;
         public $stream_sort_date;
+        public $created_at;
         public $container;
         public function getStateService() { return $this; }
         public function isPublished() { return $this->published; }
         public function isArchived() { return $this->archived; }
         public function updateAttributes($attributes) {
-            if (array_diff(array_keys($attributes), ['stream_channel', 'stream_sort_date'])) throw new \RuntimeException('Unexpected content write');
+            if (array_diff(array_keys($attributes), ['stream_channel', 'stream_sort_date', 'created_at'])) throw new \RuntimeException('Unexpected content write');
             foreach ($attributes as $k => $v) $this->$k = $v;
         }
     }

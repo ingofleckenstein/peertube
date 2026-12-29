@@ -38,7 +38,12 @@ class StreamPublication
             $media->updateAttributes($attributes);
             $streamAttributes = ['stream_channel' => $publish ? 'default' : null];
             if ($publish && !$content->stream_channel) {
-                $streamAttributes['stream_sort_date'] = date('Y-m-d H:i:s');
+                // HumHub supports sorting by creation OR update time. Retain the
+                // original upload time in Media.created_at; date the existing
+                // stream post at its actual release, as native scheduled posts do.
+                $releasedAt = date('Y-m-d H:i:s');
+                $streamAttributes['created_at'] = $releasedAt;
+                $streamAttributes['stream_sort_date'] = $releasedAt;
             }
             $content->updateAttributes($streamAttributes);
             $transaction->commit();

@@ -27,6 +27,10 @@ Yii-Mutex erforderlich. Fehlende Upload-Berechtigung, ausgeblendete,
 archivierte oder gelöschte Inhalte verhindern die automatische Freigabe.
 Der Termin bleibt bei blockierter Freigabe gespeichert, bis er aufgehoben
 oder eine Freigabe wieder zulässig ist.
+Auch angeheftete geplante Beiträge werden aus Stream-Abfragen ausgeschlossen.
+Bei Freigabe erhält der Stream-Beitrag den Veröffentlichungszeitpunkt für die
+chronologische Sortierung; der ursprüngliche Upload-Zeitpunkt in der Mediathek
+und die bestehende Content-ID bleiben erhalten.
 
 ## 2.11.3: Videos erst auf Klick laden
 

@@ -19,6 +19,7 @@ return [
         'videos/<controller:[a-z0-9-]+>/<action:[a-z0-9-]+>' => 'peertube/<controller>/<action>',
     ],
     'events' => [
+        ['class' => \humhub\modules\stream\models\StreamQuery::class, 'event' => 'beforeFilter', 'callback' => [Events::class, 'onStreamBeforeFilter']],
         ['class' => \humhub\commands\CronController::class, 'event' => 'afterAction', 'callback' => [Events::class, 'onCronAfterAction']],
         ['class' => Menu::class, 'event' => Menu::EVENT_INIT, 'callback' => [Events::class, 'onSpaceMenuInit']],
         ['class' => ProfileMenu::class, 'event' => ProfileMenu::EVENT_INIT, 'callback' => [Events::class, 'onProfileMenuInit']],
